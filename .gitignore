@@ -1,0 +1,11 @@
+.env
+node_modules/
+frontend/dist/
+bifrost-plugin/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/*
+!logs/.gitkeep
+findings/*
+!findings/.gitkeep

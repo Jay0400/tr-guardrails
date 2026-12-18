@@ -1,0 +1,12 @@
+.env
+.git
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+frontend/dist
+logs
+tests
+bifrost-plugin
+db
+tr-backend
+ai-gateway
