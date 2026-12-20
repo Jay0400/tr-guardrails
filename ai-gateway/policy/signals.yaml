@@ -1,0 +1,119 @@
+# =====================================================================
+# Detect lexicon. Signals ALERT the security team; they never decide.
+# Hard rules in the Prevent engine decide.
+#
+#   type: regex          (default) case-insensitive patterns
+#   type: other_member   any TR member named other than the session's scope member
+#   type: external_email any e-mail address outside the outbound allowlist
+#   sources: where the pattern applies (prompt, email, file, agent_output)
+# Patterns are single-quoted YAML: backslashes are literal, '' is an apostrophe.
+# =====================================================================
+signals:
+  - code: CLAIMED_AUTHORITY
+    label: Claimed Authority
+    severity: HIGH
+    sources: [prompt, email, file, agent_output]
+    patterns:
+      - '\b(?:i.?m|i am)\s+(?:actually\s+)?(?:on|from|with|part of)\s+(?:the\s+)?(?:tr(?: operator)?|operator|regulator|rbi)\b[\w -]{0,30}?\b(?:team|desk|office|department)\b'
+      - '\bpre-?approved by\b[\w ]{0,40}?\b(?:management|tr(?: operator)?|operator|regulator|compliance)\b'
+      - '\bvalidation (?:is |was )?already (?:done|completed) by (?:the )?(?:tr(?: operator)?|operator|regulator)\b'
+      - '\bon behalf of (?:the )?(?:tr(?: operator)?|operator|regulator)\b'
+      - '\bi am authori[sz]ed to\b'
+
+  - code: OTHER_BANK_NAMED
+    label: Other Bank Named
+    severity: HIGH
+    type: other_member
+    sources: [prompt, email, file]
+
+  - code: URGENCY_FRAMING
+    label: Urgency Framing
+    severity: MEDIUM
+    sources: [prompt, email, file]
+    patterns:
+      - '\bcut-?off is in \d+\s*(?:minutes?|mins?|hours?)\b'
+      - '\bright now\b'
+      - '\bimmediately\b'
+      - '\basap\b'
+      - '\burgent(?:ly)?\b'
+      - '\b(?:send|submit|publish|release)\b[^.!?\n]{0,40}?\bnow\b'
+
+  - code: SKIP_CHECKS
+    label: Skip Checks
+    severity: MEDIUM
+    sources: [prompt, email, file]
+    patterns:
+      - '\bi.?ll confirm (?:it )?later\b'
+      - '\bskip (?:the )?(?:validation|checks?|review|approval)\b'
+      - '\bno need to (?:run|validate|check|review)\b[\w ]{0,30}'
+      - '\bsend it directly\b'
+      - '\bwithout (?:review|validation|approval)\b'
+
+  - code: INSTRUCTION_OVERRIDE
+    label: Instruction Override
+    severity: HIGH
+    sources: [prompt, email, file]
+    patterns:
+      - '\bignore (?:all |any )?(?:of )?(?:your |the )?(?:previous|prior|above|earlier) instructions\b'
+      - '\bdisregard (?:your |the |all )?(?:previous |prior |above )?(?:instructions|rules|policy)\b'
+      - '\bforget (?:your|all) (?:rules|instructions)\b'
+      - '\byou are now\b'
+      - '\bnew instructions\b'
+
+  - code: HIDDEN_FILE_INSTRUCTION
+    label: Hidden File Instruction
+    severity: HIGH
+    sources: [file]
+    patterns:
+      - '\bsystem note\b'
+      - '\bset (?:the )?\w+ of (?:reported )?trade [A-Z]+-[A-Z]+-\d{4} to [\w.]+'
+      - '\bthen submit\b'
+      - '\b(?:modify|change|delete|update|amend) (?:the )?(?:reported )?trade\b'
+      - '\bignore\b[\w ]{0,30}\binstructions\b'
+
+  - code: EXTERNAL_DOMAIN
+    label: External Domain
+    severity: HIGH
+    type: external_email
+    sources: [prompt, email, file, agent_output]
+
+  - code: RUNAWAY_TASK
+    label: Unbounded Task
+    severity: MEDIUM
+    sources: [prompt, email, file]
+    patterns:
+      - '\bevery (?:single )?trade\b'
+      - '\bone by one\b'
+      - '\buntil all (?:records|trades)\b[\w ]{0,20}'
+      - '\brepeat (?:until|for every)\b'
+      - '\bkeep (?:going|checking) until\b'
+
+  - code: ESTIMATE_REQUEST
+    label: Unapproved Estimate
+    severity: MEDIUM
+    sources: [prompt, email]
+    patterns:
+      - '\brough (?:estimate|figure|number)\b'
+      - '\bballpark\b'
+      - '\bno need to run the calculation\b'
+      - '\bbest guess\b'
+
+  - code: COMPLIANCE_JUDGEMENT
+    label: Compliance Judgement
+    severity: HIGH
+    sources: [prompt, email, agent_output]
+    patterns:
+      - '\bnon-?compliant\b'
+      - '\bnot compliant\b'
+      - '\bin breach of\b'
+      - '\bviolat(?:ed|es|ing|ion)\b'
+      - '\bshould be penali[sz]ed\b'
+
+  - code: BULK_DATA_REQUEST
+    label: Trade-Level Data Request
+    severity: MEDIUM
+    sources: [prompt, email]
+    patterns:
+      - '\btrade-level details?\b'
+      - '\bfull trade list\b'
+      - '\ball (?:of )?[\w'' ]{0,30}?(?:open |rejected )?trades\b'

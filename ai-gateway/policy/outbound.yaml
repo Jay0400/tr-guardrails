@@ -1,0 +1,6 @@
+# Outbound recipient allowlist.
+# Member e-mail domains are loaded at runtime from TR reference data (tr.members);
+# the domains below are added to them. Anything else is an Outbound Allowlist Violation.
+internal_domains:
+  - tr-operator.example
+recipient_fields: [to, cc, bcc]

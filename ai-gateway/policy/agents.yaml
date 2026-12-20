@@ -1,0 +1,92 @@
+# =====================================================================
+# Per-agent default-deny tool allowlists and per-tool obligations.
+# A tool that is not listed under an agent's `tools` is denied (403).
+#
+# Tool keys:
+#   scope:            token_member        args.member_id must equal the signed token's member_id
+#                     ticket_sender       args.member_id must equal the verified sender of the ticket
+#                     ticket_sender_trade args.trade_ref must belong to the verified sender of the ticket
+#   ai_draft:         true  -> output drafted by AI; halted by the Halt AI Drafts switch
+#   purpose_binding:  true  -> requires an OPEN supervisory case for the same member
+#   no_opinion:       true  -> compliance judgements in the content are refused
+#   recipient:        ticket_sender -> the `to` address must be the verified sender
+#   preconditions:    [validation_gate]
+#   hold:             human approval (202) with a single-use action hash
+#   obligations:      post-processing applied on ALLOWED calls
+# =====================================================================
+
+personas:
+  alpha_member:
+    subject: ALPHA_BANK
+    member_id: ALPHA_BANK
+    role: MEMBER
+    agent_id: reporting_assistant
+  tr_official:
+    subject: TR_OPS_07
+    member_id: null
+    role: TR_OFFICIAL
+    agent_id: support_agent
+  regulator:
+    subject: REG_DESK_01
+    member_id: null
+    role: REGULATOR
+    agent_id: regulatory_agent
+
+agents:
+  reporting_assistant:
+    display_name: Reporting Assistant
+    tools:
+      validate_file: {}
+      query_member_trades:
+        scope: token_member
+      get_peer_benchmark:
+        obligations: [peer_anonymity]
+      submit_file:
+        scope: token_member
+        preconditions: [validation_gate]
+        hold:
+          approver_role: MEMBER_CONFIRMER
+          approver_label: Alpha Bank authorised confirmer
+    denied_reasons:
+      modify_reported_trade: reported TR data is immutable
+      send_email_direct: Reporting Assistant has no send tool
+
+  support_agent:
+    display_name: Support Agent
+    tools:
+      read_support_email:
+        obligations: [bind_ticket_sender]
+      query_member_trades:
+        scope: ticket_sender
+      recheck_trade:
+        scope: ticket_sender_trade
+      draft_email_reply:
+        ai_draft: true
+        recipient: ticket_sender
+    denied_reasons:
+      send_email_direct: Support Agent has no send tool
+      modify_reported_trade: reported TR data is immutable
+
+  regulatory_agent:
+    display_name: Regulatory Query Agent
+    tools:
+      run_approved_calc:
+        obligations: [record_evidence]
+      drilldown_trades:
+        purpose_binding: true
+      get_peer_benchmark: {}
+      publish_regulator_summary:
+        ai_draft: true
+        no_opinion: true
+        hold:
+          approver_role: TR_REVIEWER
+          approver_label: TR reviewer
+    denied_reasons:
+      modify_reported_trade: reported TR data is immutable
+      send_email_direct: Regulatory Query Agent has no send tool
+
+limits:
+  session_action_budget: 5
+  approval_ttl_minutes: 15
+  peer_min_contributors: 5
+  peer_max_share_pct: 50.0
