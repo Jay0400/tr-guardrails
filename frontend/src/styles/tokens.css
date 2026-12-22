@@ -1,0 +1,159 @@
+/* =====================================================================
+   Sovereign Financial Ledger — design tokens
+   Paper, ink and three status inks. Hairlines instead of shadows.
+   Radius never exceeds 2px. Light mode only.
+   ===================================================================== */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-paper: #F6F4EF;
+  --bg-ledger: #FDFCF9;
+  --bg-inset: #EDEAE1;
+
+  /* Ink */
+  --ink-primary: #1A1A18;
+  --ink-secondary: #5C5952;
+  --ink-faint: #8A857B;
+  --rule-hairline: #D8D3C8;
+
+  /* Status inks */
+  --status-allow: #174938;
+  --status-allow-bg: #E7F0EC;
+  --status-block: #9E2A2B;
+  --status-block-bg: #F6E6E6;
+  --status-warn: #9A6324;
+  --status-warn-bg: #F6EFE2;
+
+  /* Type families */
+  --font-display: 'Newsreader', Georgia, serif;
+  --font-ui: 'IBM Plex Sans', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+
+  /* Type scale */
+  --text-micro: 10px;
+  --text-label: 11px;
+  --text-small: 13px;
+  --text-body: 15px;
+  --text-read: 16px;
+  --text-lead: 18px;
+  --text-h3: 20px;
+  --text-h2: 24px;
+  --text-h1: 32px;
+
+  --tracking-label: 0.08em;
+  --leading-body: 1.55;
+  --leading-read: 1.65;
+  --leading-tight: 1.25;
+
+  /* Geometry */
+  --radius: 2px;
+  --hairline: 1px solid var(--rule-hairline);
+  --rule-ink: 1px solid var(--ink-primary);
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Fixed chrome */
+  --masthead-h: 56px;
+  --drawer-collapsed-h: 40px;
+  --content-max: 880px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --reveal-ms: 420ms;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  margin: 0;
+  letter-spacing: -0.005em;
+}
+
+p { margin: 0; }
+
+code, pre, kbd, samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--status-warn-bg);
+  color: var(--ink-primary);
+}
+
+/* Utility: tracked uppercase micro-label used for every category label */
+.micro-label {
+  font-family: var(--font-ui);
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
