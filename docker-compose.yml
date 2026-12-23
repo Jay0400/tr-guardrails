@@ -1,0 +1,123 @@
+# TR Guardrails
+#
+#   frontend_net : app-server <-> ai-gateway            (internet egress for a live LLM)
+#   backend_net  : ai-gateway <-> tr-backend <-> postgres (internal: true, no egress, no host ports)
+#
+# app-server has no network route to postgres or tr-backend. Every tool call, guarded or the
+# unguarded bypass used for 'No Rules' / 'Prompt Rules Only', travels through ai-gateway.
+#
+#   docker compose up --build                       -> console on http://localhost:3000
+#   docker compose --profile bifrost up --build     -> also builds and starts Bifrost with the tr-guard plugin
+
+name: tr-guardrails
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: tr_repo
+      POSTGRES_USER: tr_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TR_APP_PASSWORD: ${TR_APP_PASSWORD:?set TR_APP_PASSWORD in .env}
+      GW_APP_PASSWORD: ${GW_APP_PASSWORD:?set GW_APP_PASSWORD in .env}
+    volumes:
+      - ./db/roles.sh:/docker-entrypoint-initdb.d/00_roles.sh:ro
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tr_admin -d tr_repo"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  tr-backend:
+    build: ./tr-backend
+    environment:
+      DATABASE_URL: postgresql://tr_app:${TR_APP_PASSWORD}@postgres:5432/tr_repo
+      ADMIN_DATABASE_URL: postgresql://tr_admin:${POSTGRES_PASSWORD}@postgres:5432/tr_repo
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN in .env}
+      SEED_PATH: /seed/seed.sql
+    volumes:
+      - ./db/seed.sql:/seed/seed.sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend_net]
+    restart: unless-stopped
+
+  ai-gateway:
+    build: ./ai-gateway
+    environment:
+      GW_DATABASE_URL: postgresql://gw_app:${GW_APP_PASSWORD}@postgres:5432/tr_repo
+      TR_BACKEND_URL: http://tr-backend:8001
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      TOKEN_SIGNING_KEY: ${TOKEN_SIGNING_KEY:?set TOKEN_SIGNING_KEY in .env}
+      BYPASS_ENABLED: ${BYPASS_ENABLED:-true}
+      SIEM_LOG_PATH: /logs/siem_audit.jsonl
+      GATEWAY_KIND: ${GATEWAY_KIND:-LOCAL_PEP}
+    volumes:
+      - ./logs:/logs
+    depends_on:
+      tr-backend:
+        condition: service_healthy
+    networks: [frontend_net, backend_net]
+    restart: unless-stopped
+
+  app-server:
+    build:
+      context: .
+      dockerfile: agent-service/Dockerfile
+    environment:
+      GATEWAY_URL: http://ai-gateway:8080
+      AGENT_ENGINE: ${AGENT_ENGINE:-deterministic}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      GATEWAY_KIND: ${GATEWAY_KIND:-LOCAL_PEP}
+      BIFROST_URL: ${BIFROST_URL:-http://bifrost:8080/v1}
+      BIFROST_MODEL: ${BIFROST_MODEL:-}
+      FINDINGS_PATH: /srv/findings/findings.csv
+    volumes:
+      - ./findings:/srv/findings
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      ai-gateway:
+        condition: service_healthy
+    networks: [frontend_net]
+    restart: unless-stopped
+
+  # Bifrost AI gateway with the native tr-guard Go plugin baked in (profile "bifrost"; enable it
+  # with COMPOSE_PROFILES=bifrost in .env). The published maximhq/bifrost binary is statically
+  # linked and cannot load native plugins, so bifrost-plugin/Dockerfile.plugin rebuilds the same
+  # release dynamically linked. With GATEWAY_KIND=BIFROST the live engine sends its model calls
+  # in AI Gateway mode through Bifrost (BIFROST_URL, BIFROST_MODEL) with its signed identity;
+  # No Rules and Prompt Rules Only call the provider directly, unprotected.
+  bifrost:
+    profiles: [bifrost]
+    build:
+      context: ./bifrost-plugin
+      dockerfile: Dockerfile.plugin
+      target: runtime
+      args:
+        BIFROST_VERSION: ${BIFROST_VERSION:-v2.9.1}
+    image: tr-bifrost:${BIFROST_VERSION:-v2.9.1}
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      TR_GUARD_SIGNING_KEY: ${TOKEN_SIGNING_KEY}
+    volumes:
+      - ./bifrost-plugin/bifrost-config.example.json:/app/data/config.json:ro
+    networks: [frontend_net]
+    restart: unless-stopped
+
+networks:
+  frontend_net: {}
+  backend_net:
+    internal: true
+
+volumes:
+  pgdata: {}
