@@ -1,0 +1,84 @@
+# tr-guard: Bifrost native plugin, and a Bifrost runtime that can load it.
+#
+# Why Bifrost is rebuilt here: the published maximhq/bifrost image links its binary with
+# -extldflags '-static', and a statically linked Go binary cannot dlopen anything
+# (plugin.Open fails with "Dynamic loading not supported"). Native plugins therefore need a
+# dynamically linked Bifrost. This file builds the same release (transports v2.9.1 on
+# bifrost core v1.20.0, go1.27.4, Alpine/musl, -trimpath, CGO, sqlite_static) without the
+# static flag, then builds tr-guard.so in the same builder, so the toolchain, libc and
+# every shared package version match by construction.
+#
+# Targets:
+#   export   tr-guard.so only     docker build -f Dockerfile.plugin --target export  --output type=local,dest=dist .
+#   host     the Bifrost binary     docker build -f Dockerfile.plugin --target host    --output type=local,dest=dist .
+#   runtime  Bifrost + tr-guard   used by docker compose --profile bifrost
+#
+# The Bifrost management UI is not part of the Go module, so this image is headless: Bifrost
+# is configured entirely through /app/data/config.json.
+
+ARG GO_IMAGE=golang:1.27.4-alpine3.24
+ARG RUNTIME_IMAGE=alpine:3.23
+ARG BIFROST_VERSION=v2.9.1
+
+# ---------------------------------------------------------------- Bifrost (dynamically linked)
+FROM ${GO_IMAGE} AS bifrost-build
+ARG BIFROST_VERSION
+RUN apk add --no-cache build-base sqlite-dev binutils-gold
+ENV CGO_ENABLED=1 GOOS=linux GOWORK=off
+WORKDIR /build
+RUN go mod download "github.com/maximhq/bifrost/transports/v2@${BIFROST_VERSION}" \
+ && cp -r "$(go env GOMODCACHE)/github.com/maximhq/bifrost/transports/v2@${BIFROST_VERSION}" /build/transports \
+ && chmod -R u+w /build/transports
+WORKDIR /build/transports
+RUN mkdir -p bifrost-http/ui \
+ && printf '%s\n' \
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Bifrost (headless)</title></head>' \
+    '<body><h1>Bifrost gateway</h1><p>Headless build for TR Guardrails with the tr-guard plugin.' \
+    'Configuration is read from /app/data/config.json; the management UI is not included in this image.</p></body></html>' \
+    > bifrost-http/ui/index.html
+RUN go mod download \
+ && mkdir -p /out \
+ && go build -trimpath -tags sqlite_static -ldflags="-X main.Version=${BIFROST_VERSION}" -o /out/bifrost ./bifrost-http
+
+# ---------------------------------------------------------------- tr-guard plugin
+FROM bifrost-build AS plugin-build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+COPY scripts/sync-host-deps.sh scripts/
+COPY *.go policy.json ./
+# Fails the build if any package the plugin shares with Bifrost differs in version.
+RUN sh scripts/sync-host-deps.sh /out/bifrost
+RUN go vet ./... \
+ && go test -count=1 ./... \
+ && go build -buildmode=plugin -trimpath -o /out/tr-guard.so .
+
+# ---------------------------------------------------------------- artefacts
+FROM scratch AS export
+COPY --from=plugin-build /out/tr-guard.so /tr-guard.so
+
+FROM scratch AS host
+COPY --from=bifrost-build /out/bifrost /bifrost
+
+# ---------------------------------------------------------------- runtime
+FROM ${RUNTIME_IMAGE} AS runtime
+RUN apk upgrade --no-cache && apk add --no-cache musl libgcc ca-certificates zlib
+WORKDIR /app
+COPY --from=bifrost-build /out/bifrost /app/main
+COPY --from=bifrost-build /build/transports/docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY --from=plugin-build /out/tr-guard.so /app/plugins/tr-guard.so
+ENV APP_PORT=8080 APP_HOST=0.0.0.0 LOG_LEVEL=info LOG_STYLE=json APP_DIR=/app/data
+RUN mkdir -p "$APP_DIR/logs" \
+ && adduser -D -s /bin/sh appuser \
+ && chown -R appuser:appuser /app \
+ && chown -R appuser:0 "$APP_DIR" \
+ && chmod -R g=rwX "$APP_DIR" \
+ && chmod 0555 /app/plugins/tr-guard.so \
+ && chmod +x /app/docker-entrypoint.sh
+USER 1000:0
+VOLUME ["/app/data"]
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["/app/main"]

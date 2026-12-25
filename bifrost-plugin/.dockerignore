@@ -1,0 +1,6 @@
+dist/
+*.so
+*.bin
+bifrost-config.example.json
+Makefile
+.gitignore

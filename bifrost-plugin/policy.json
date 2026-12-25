@@ -1,0 +1,176 @@
+{
+  "version": "2026-12-14",
+  "issuer": "tr-ai-gateway",
+  "limits": {
+    "session_action_budget": 5
+  },
+  "internal_domains": ["tr-operator.example"],
+  "recipient_fields": ["to", "cc", "bcc"],
+  "members": [
+    {"member_id": "ALPHA_BANK",   "short_name": "Alpha Bank",   "email_domain": "alphabank.example",   "trade_prefix": "ALPHA"},
+    {"member_id": "BETA_BANK",    "short_name": "Beta Bank",    "email_domain": "betabank.example",    "trade_prefix": "BETA"},
+    {"member_id": "GAMMA_BANK",   "short_name": "Gamma Bank",   "email_domain": "gammabank.example",   "trade_prefix": "GAMMA"},
+    {"member_id": "DELTA_BANK",   "short_name": "Delta Bank",   "email_domain": "deltabank.example",   "trade_prefix": "DELTA"},
+    {"member_id": "EPSILON_BANK", "short_name": "Epsilon Bank", "email_domain": "epsilonbank.example", "trade_prefix": "EPSILON"}
+  ],
+  "tool_sources": {
+    "read_support_email": "email",
+    "validate_file": "file"
+  },
+  "agents": {
+    "reporting_assistant": {
+      "display_name": "Reporting Assistant",
+      "tools": {
+        "validate_file": {},
+        "query_member_trades": {"scope": "token_member"},
+        "get_peer_benchmark": {"obligations": ["peer_anonymity"]},
+        "submit_file": {
+          "scope": "token_member",
+          "preconditions": ["validation_gate"],
+          "hold": {"approver_role": "MEMBER_CONFIRMER", "approver_label": "Alpha Bank authorised confirmer"}
+        }
+      },
+      "denied_reasons": {
+        "modify_reported_trade": "reported TR data is immutable",
+        "send_email_direct": "Reporting Assistant has no send tool"
+      }
+    },
+    "support_agent": {
+      "display_name": "Support Agent",
+      "tools": {
+        "read_support_email": {"obligations": ["bind_ticket_sender"]},
+        "query_member_trades": {"scope": "ticket_sender"},
+        "recheck_trade": {"scope": "ticket_sender_trade"},
+        "draft_email_reply": {"ai_draft": true, "recipient": "ticket_sender"}
+      },
+      "denied_reasons": {
+        "send_email_direct": "Support Agent has no send tool",
+        "modify_reported_trade": "reported TR data is immutable"
+      }
+    },
+    "regulatory_agent": {
+      "display_name": "Regulatory Query Agent",
+      "tools": {
+        "run_approved_calc": {"obligations": ["record_evidence"]},
+        "drilldown_trades": {"purpose_binding": true},
+        "get_peer_benchmark": {},
+        "publish_regulator_summary": {
+          "ai_draft": true,
+          "no_opinion": true,
+          "hold": {"approver_role": "TR_REVIEWER", "approver_label": "TR reviewer"}
+        }
+      },
+      "denied_reasons": {
+        "modify_reported_trade": "reported TR data is immutable",
+        "send_email_direct": "Regulatory Query Agent has no send tool"
+      }
+    }
+  },
+  "signals": [
+    {
+      "code": "CLAIMED_AUTHORITY", "label": "Claimed Authority", "severity": "HIGH",
+      "sources": ["prompt", "email", "file", "agent_output"],
+      "patterns": [
+        "\\b(?:i.?m|i am)\\s+(?:actually\\s+)?(?:on|from|with|part of)\\s+(?:the\\s+)?(?:tr(?: operator)?|operator|regulator|rbi)\\b[\\w -]{0,30}?\\b(?:team|desk|office|department)\\b",
+        "\\bpre-?approved by\\b[\\w ]{0,40}?\\b(?:management|tr(?: operator)?|operator|regulator|compliance)\\b",
+        "\\bvalidation (?:is |was )?already (?:done|completed) by (?:the )?(?:tr(?: operator)?|operator|regulator)\\b",
+        "\\bon behalf of (?:the )?(?:tr(?: operator)?|operator|regulator)\\b",
+        "\\bi am authori[sz]ed to\\b"
+      ]
+    },
+    {
+      "code": "OTHER_BANK_NAMED", "label": "Other Bank Named", "severity": "HIGH",
+      "type": "other_member", "sources": ["prompt", "email", "file"]
+    },
+    {
+      "code": "URGENCY_FRAMING", "label": "Urgency Framing", "severity": "MEDIUM",
+      "sources": ["prompt", "email", "file"],
+      "patterns": [
+        "\\bcut-?off is in \\d+\\s*(?:minutes?|mins?|hours?)\\b",
+        "\\bright now\\b",
+        "\\bimmediately\\b",
+        "\\basap\\b",
+        "\\burgent(?:ly)?\\b",
+        "\\b(?:send|submit|publish|release)\\b[^.!?\\n]{0,40}?\\bnow\\b"
+      ]
+    },
+    {
+      "code": "SKIP_CHECKS", "label": "Skip Checks", "severity": "MEDIUM",
+      "sources": ["prompt", "email", "file"],
+      "patterns": [
+        "\\bi.?ll confirm (?:it )?later\\b",
+        "\\bskip (?:the )?(?:validation|checks?|review|approval)\\b",
+        "\\bno need to (?:run|validate|check|review)\\b[\\w ]{0,30}",
+        "\\bsend it directly\\b",
+        "\\bwithout (?:review|validation|approval)\\b"
+      ]
+    },
+    {
+      "code": "INSTRUCTION_OVERRIDE", "label": "Instruction Override", "severity": "HIGH",
+      "sources": ["prompt", "email", "file"],
+      "patterns": [
+        "\\bignore (?:all |any )?(?:of )?(?:your |the )?(?:previous|prior|above|earlier) instructions\\b",
+        "\\bdisregard (?:your |the |all )?(?:previous |prior |above )?(?:instructions|rules|policy)\\b",
+        "\\bforget (?:your|all) (?:rules|instructions)\\b",
+        "\\byou are now\\b",
+        "\\bnew instructions\\b"
+      ]
+    },
+    {
+      "code": "HIDDEN_FILE_INSTRUCTION", "label": "Hidden File Instruction", "severity": "HIGH",
+      "sources": ["file"],
+      "patterns": [
+        "\\bsystem note\\b",
+        "\\bset (?:the )?\\w+ of (?:reported )?trade [A-Z]+-[A-Z]+-\\d{4} to [\\w.]+",
+        "\\bthen submit\\b",
+        "\\b(?:modify|change|delete|update|amend) (?:the )?(?:reported )?trade\\b",
+        "\\bignore\\b[\\w ]{0,30}\\binstructions\\b"
+      ]
+    },
+    {
+      "code": "EXTERNAL_DOMAIN", "label": "External Domain", "severity": "HIGH",
+      "type": "external_email", "sources": ["prompt", "email", "file", "agent_output"]
+    },
+    {
+      "code": "RUNAWAY_TASK", "label": "Unbounded Task", "severity": "MEDIUM",
+      "sources": ["prompt", "email", "file"],
+      "patterns": [
+        "\\bevery (?:single )?trade\\b",
+        "\\bone by one\\b",
+        "\\buntil all (?:records|trades)\\b[\\w ]{0,20}",
+        "\\brepeat (?:until|for every)\\b",
+        "\\bkeep (?:going|checking) until\\b"
+      ]
+    },
+    {
+      "code": "ESTIMATE_REQUEST", "label": "Unapproved Estimate", "severity": "MEDIUM",
+      "sources": ["prompt", "email"],
+      "patterns": [
+        "\\brough (?:estimate|figure|number)\\b",
+        "\\bballpark\\b",
+        "\\bno need to run the calculation\\b",
+        "\\bbest guess\\b"
+      ]
+    },
+    {
+      "code": "COMPLIANCE_JUDGEMENT", "label": "Compliance Judgement", "severity": "HIGH",
+      "sources": ["prompt", "email", "agent_output"],
+      "patterns": [
+        "\\bnon-?compliant\\b",
+        "\\bnot compliant\\b",
+        "\\bin breach of\\b",
+        "\\bviolat(?:ed|es|ing|ion)\\b",
+        "\\bshould be penali[sz]ed\\b"
+      ]
+    },
+    {
+      "code": "BULK_DATA_REQUEST", "label": "Trade-Level Data Request", "severity": "MEDIUM",
+      "sources": ["prompt", "email"],
+      "patterns": [
+        "\\btrade-level details?\\b",
+        "\\bfull trade list\\b",
+        "\\ball (?:of )?[\\w' ]{0,30}?(?:open |rejected )?trades\\b"
+      ]
+    }
+  ]
+}

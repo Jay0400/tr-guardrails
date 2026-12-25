@@ -1,0 +1,59 @@
+{
+  "client": {
+    "drop_excess_requests": false,
+    "enable_logging": true,
+    "enforce_auth_on_inference": false
+  },
+  "providers": {
+    "groq": {
+      "keys": [
+        {
+          "name": "groq-primary",
+          "value": "env.GROQ_API_KEY",
+          "models": [
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile"
+          ],
+          "weight": 1.0
+        }
+      ]
+    },
+    "openai": {
+      "keys": [
+        {
+          "name": "openai-primary",
+          "value": "env.OPENAI_API_KEY",
+          "models": [
+            "gpt-4o-mini"
+          ],
+          "weight": 1.0
+        }
+      ]
+    }
+  },
+  "plugins": [
+    {
+      "enabled": true,
+      "name": "tr-guard",
+      "path": "/app/plugins/tr-guard.so",
+      "config": {
+        "signing_key_env": "TR_GUARD_SIGNING_KEY",
+        "identity_header": "x-tr-identity",
+        "require_identity": true,
+        "protected_path_prefixes": [
+          "/v1/",
+          "/openai/",
+          "/anthropic/",
+          "/genai/",
+          "/mcp"
+        ],
+        "controls_url": "http://ai-gateway:8080/v1/controls",
+        "controls_poll_seconds": 5,
+        "controls_fail_closed": true,
+        "proposal_mode": "strip",
+        "audit_path": "/app/data/tr-guard-audit.jsonl"
+      }
+    }
+  ]
+}
